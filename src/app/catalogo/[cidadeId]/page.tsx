@@ -1,9 +1,12 @@
 "use client";
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { useCallback, useEffect, useState, use } from 'react';
-import { carregarCatalogoDaCidade, type Catalogo, type SaborEmEstoque } from '@/lib/catalogo';
-import { formatBRL } from '@/lib/format';
+import { carregarCatalogoDaCidade, type Catalogo, type ProdutoCatalogo, type SaborEmEstoque } from '@/lib/catalogo';
+import { Blob, IconeSacola, SeloMaiorIdade } from '@/components/vitrine/ui';
+import { ProdutoCard } from './ProdutoCard';
+import { Sacola, totalDaSacola, type ItemSacola } from './Sacola';
 
 const NUMERO_WHATSAPP = process.env.NEXT_PUBLIC_WHATSAPP_NUMERO ?? "5577999371685";
 
@@ -14,9 +17,35 @@ type Estado =
 
 function TelaCentral({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-surface text-zinc-400 flex flex-col items-center justify-center gap-4 p-6 text-center relative overflow-hidden">
+    <main className="min-h-dvh bg-cream text-ink font-vitrine flex flex-col items-center justify-center gap-4 p-6 text-center">
+      <div className="relative w-20 h-20 mb-2">
+        <Image src="/logolove.png" alt="" fill sizes="80px" className="object-contain" />
+      </div>
       {children}
-    </div>
+    </main>
+  );
+}
+
+function Carregando() {
+  return (
+    <main className="min-h-dvh bg-cream font-vitrine" aria-busy="true">
+      <div role="status" className="sr-only">Carregando catálogo</div>
+      <div className="h-16 border-b border-black/5 bg-white/80" />
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 space-y-6">
+        <div className="h-44 sm:h-56 rounded-[2rem] bg-grape/15 animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="rounded-[2rem] bg-white p-2.5 ring-1 ring-black/5">
+              <div className="h-56 rounded-[1.6rem] bg-zinc-100 animate-pulse" />
+              <div className="p-4 space-y-3">
+                <div className="h-7 w-2/3 rounded-lg bg-zinc-100 animate-pulse" />
+                <div className="h-9 w-full rounded-full bg-zinc-100 animate-pulse" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </main>
   );
 }
 
@@ -24,7 +53,8 @@ export default function CatalogoCidade({ params }: { params: Promise<{ cidadeId:
   const { cidadeId } = use(params);
 
   const [estado, setEstado] = useState<Estado>({ status: 'carregando' });
-  const [selecionados, setSelecionados] = useState<Record<number, SaborEmEstoque>>({});
+  const [sacola, setSacola] = useState<ItemSacola[]>([]);
+  const [sacolaAberta, setSacolaAberta] = useState(false);
 
   const carregar = useCallback(async () => {
     try {
@@ -38,21 +68,44 @@ export default function CatalogoCidade({ params }: { params: Promise<{ cidadeId:
     carregar();
   }, [carregar]);
 
-  if (estado.status === 'carregando') {
-    return (
-      <TelaCentral>
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[400px] h-[400px] bg-pink-600/20 blur-[120px] rounded-full" />
-        <div role="status" aria-label="Carregando catálogo" className="w-12 h-12 border-4 border-white/5 border-t-pink-500 rounded-full animate-spin z-10" />
-      </TelaCentral>
+  const naSacola = useCallback(
+    (estoqueId: number) => sacola.find((i) => i.estoqueId === estoqueId)?.quantidade ?? 0,
+    [sacola]
+  );
+
+  const adicionar = useCallback((produto: ProdutoCatalogo, sabor: SaborEmEstoque) => {
+    setSacola((atual) => {
+      const existente = atual.find((i) => i.estoqueId === sabor.estoqueId);
+      if (existente) {
+        return atual.map((i) =>
+          i.estoqueId === sabor.estoqueId ? { ...i, quantidade: Math.min(i.quantidade + 1, i.max) } : i
+        );
+      }
+      return [
+        ...atual,
+        { estoqueId: sabor.estoqueId, produtoNome: produto.nome, saborNome: sabor.nome, preco: produto.preco, quantidade: 1, max: sabor.quantidade },
+      ];
+    });
+  }, []);
+
+  const alterarQuantidade = useCallback((estoqueId: number, quantidade: number) => {
+    setSacola((atual) =>
+      quantidade <= 0
+        ? atual.filter((i) => i.estoqueId !== estoqueId)
+        : atual.map((i) => (i.estoqueId === estoqueId ? { ...i, quantidade: Math.min(quantidade, i.max) } : i))
     );
-  }
+  }, []);
+
+  const fecharSacola = useCallback(() => setSacolaAberta(false), []);
+
+  if (estado.status === 'carregando') return <Carregando />;
 
   if (estado.status === 'erro') {
     return (
       <TelaCentral>
-        <p className="text-white font-bold">Não foi possível carregar o catálogo.</p>
-        <p className="text-sm">Confira sua conexão e tente de novo.</p>
-        <button onClick={() => { setEstado({ status: 'carregando' }); carregar(); }} className="px-6 py-3 bg-pink-600 hover:bg-pink-500 rounded-full text-white font-bold transition-colors">Tentar novamente</button>
+        <p className="font-display text-3xl uppercase">Ops, deu ruim</p>
+        <p className="text-sm text-zinc-500">Não foi possível carregar o catálogo. Confira sua conexão e tente de novo.</p>
+        <button onClick={() => { setEstado({ status: 'carregando' }); carregar(); }} className="mt-2 px-6 py-3 bg-grape hover:bg-grape-dark rounded-full text-white font-extrabold transition-colors">Tentar novamente</button>
       </TelaCentral>
     );
   }
@@ -62,155 +115,120 @@ export default function CatalogoCidade({ params }: { params: Promise<{ cidadeId:
   if (!cidade) {
     return (
       <TelaCentral>
-        <p>Cidade não encontrada.</p>
-        <Link href="/" className="px-6 py-3 bg-zinc-900 rounded-full text-white font-bold hover:bg-pink-600 transition-colors">Voltar</Link>
+        <p className="font-display text-3xl uppercase">Cidade não encontrada</p>
+        <Link href="/" className="mt-2 px-6 py-3 bg-grape hover:bg-grape-dark rounded-full text-white font-extrabold transition-colors">Escolher cidade</Link>
       </TelaCentral>
     );
   }
 
+  const totalSabores = produtos.reduce((s, p) => s + p.sabores.length, 0);
+  const { unidades } = totalDaSacola(sacola);
+
   return (
-    <main className="min-h-screen bg-surface text-zinc-100 pb-24 relative overflow-hidden">
+    <main className={`min-h-dvh bg-cream text-ink font-vitrine selection:bg-tangerine selection:text-white ${unidades > 0 ? 'pb-32' : 'pb-12'}`}>
 
-      {/* Efeitos de fundo */}
-      <div className="absolute top-0 left-0 w-full h-[500px] bg-gradient-to-b from-pink-900/10 to-transparent pointer-events-none" />
-      <div className="absolute top-[-10%] right-[-5%] w-[400px] h-[400px] bg-rose-600/10 blur-[120px] rounded-full pointer-events-none" />
-
-      <header className="sticky top-0 z-50 bg-surface/80 backdrop-blur-2xl border-b border-white/5 shadow-2xl">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex justify-between items-center">
-          <Link href="/" className="group flex items-center gap-2 py-2 text-zinc-400 hover:text-white text-xs font-bold uppercase tracking-widest transition-colors">
-            <span aria-hidden="true" className="bg-white/5 group-hover:bg-pink-500/20 p-2 rounded-full transition-colors">←</span> Voltar
+      {/* Barra do topo */}
+      <header className="sticky top-0 z-30 border-b border-black/5 bg-white/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <Link href="/" aria-label="LOVEPOD - escolher outra cidade" className="relative w-11 h-11 shrink-0 hover:scale-105 transition-transform">
+            <Image src="/logolove.png" alt="" fill sizes="44px" className="object-contain" priority />
           </Link>
-          <div className="flex items-center gap-3 bg-white/5 px-4 py-2 rounded-full border border-white/5">
-            <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse shadow-[0_0_10px_rgba(34,197,94,0.5)]" />
-            <span className="text-white text-xs font-black uppercase tracking-widest">{cidade.nome}</span>
-          </div>
+
+          <Link href="/" className="group flex min-w-0 items-center gap-2 rounded-full bg-grape-soft px-3.5 py-2 text-sm hover:bg-grape hover:text-white transition-colors">
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]" />
+            <span className="truncate font-extrabold">{cidade.nome}</span>
+            <span className="text-xs font-bold text-grape group-hover:text-white/80">trocar</span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setSacolaAberta(true)}
+            aria-label={`Abrir sacola, ${unidades} ${unidades === 1 ? 'item' : 'itens'}`}
+            className="relative grid w-11 h-11 shrink-0 place-items-center rounded-full bg-ink text-white hover:bg-grape transition-colors"
+          >
+            <IconeSacola />
+            {unidades > 0 && (
+              <span key={unidades} className="absolute -right-1 -top-1 grid min-w-5 h-5 place-items-center rounded-full bg-tangerine px-1 text-[10px] font-extrabold animate-pop">{unidades}</span>
+            )}
+          </button>
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 mt-10 sm:mt-12 space-y-10 sm:space-y-12 relative z-10">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
 
-        <div className="text-center space-y-4 animate-in fade-in slide-in-from-bottom-8 duration-700">
-          <h1 className="text-4xl sm:text-5xl font-black uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-white via-zinc-200 to-zinc-500">
-            Catálogo <span className="text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-rose-400">VIP</span>
-          </h1>
-          <p className="text-zinc-400 text-sm font-medium">Escolha o sabor e finalize seu pedido direto no WhatsApp.</p>
-        </div>
+        {/* Destaque da cidade */}
+        <section className="relative mt-5 overflow-hidden rounded-[2rem] bg-grape px-6 py-8 text-white sm:px-10 sm:py-12 animate-fade-in-up">
+          <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_15%_0%,#8b5cf6_0%,transparent_55%)]" />
+          <Blob cor="#ff7a1a" className="w-[260px] sm:w-[360px] -right-16 -top-20 rotate-45" />
+          <Blob cor="#e3262f" className="w-[140px] sm:w-[200px] right-24 -bottom-24 opacity-90 hidden sm:block" />
+          <div aria-hidden="true" className="absolute right-4 sm:right-14 top-1/2 -translate-y-1/2 w-24 h-24 sm:w-36 sm:h-36 animate-float drop-shadow-[0_20px_25px_rgba(30,0,60,0.45)]">
+            <Image src="/logolove.png" alt="" fill sizes="144px" className="object-contain" />
+          </div>
+
+          <div className="relative max-w-[60%] sm:max-w-md">
+            <p className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.16em]">Entrega expressa</p>
+            <h1 className="mt-3 font-display uppercase leading-[0.92] text-4xl sm:text-6xl">
+              Pods em <span className="text-tangerine">{cidade.nome}</span>
+            </h1>
+            <p className="mt-3 text-sm sm:text-base text-white/80">
+              {produtos.length > 0
+                ? `${produtos.length} ${produtos.length === 1 ? 'modelo' : 'modelos'} e ${totalSabores} sabores no estoque agora. Monte sua sacola e finalize no WhatsApp.`
+                : 'Estoque sendo reposto.'}
+            </p>
+          </div>
+        </section>
 
         {produtos.length === 0 ? (
-          <div className="text-center py-20 bg-zinc-900/30 border border-white/5 rounded-[2rem] backdrop-blur-sm animate-in zoom-in-95">
-            <span aria-hidden="true" className="text-4xl mb-4 block">😔</span>
-            <h2 className="text-xl font-bold text-white mb-2">Estoque zerado</h2>
-            <p className="text-zinc-400 text-sm">Nenhum pod disponível para {cidade.nome} no momento.</p>
+          <div className="mt-6 rounded-[2rem] bg-white px-6 py-16 text-center ring-1 ring-black/5">
+            <p className="font-display text-3xl uppercase">Estoque zerado</p>
+            <p className="mt-2 text-zinc-500">Nenhum pod disponível em {cidade.nome} agora. Volte daqui a pouco!</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-            {produtos.map((produto, index) => {
-              const saborSelecionado = selecionados[produto.id];
-              const linkWhats = saborSelecionado
-                ? `https://wa.me/${NUMERO_WHATSAPP}?text=${encodeURIComponent(
-                    `*LOVEPOD - NOVO PEDIDO* 🛍️\n\n*Cidade:* ${cidade.nome}\n*Produto:* ${produto.nome}\n*Sabor:* ${saborSelecionado.nome}\n*Valor:* ${formatBRL(produto.preco)}\n\n_Como gostaria de realizar o pagamento?_`
-                  )}`
-                : null;
-
-              return (
-                <section
-                  key={produto.id}
-                  aria-labelledby={`produto-${produto.id}`}
-                  className="bg-surface-raised/80 backdrop-blur-xl border border-white/10 rounded-[2.5rem] p-2 hover:border-pink-500/40 transition-colors duration-500 shadow-2xl flex flex-col animate-fade-in-up group"
-                  style={{ animationDelay: `${Math.min(index, 6) * 120}ms` }}
-                >
-
-                  {/* Vitrine */}
-                  <div className="relative w-full h-56 sm:h-64 bg-zinc-900/50 rounded-[2rem] overflow-hidden flex items-center justify-center mb-6">
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent z-10" />
-                    {produto.imagem_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- a URL é cadastrada pelo admin e pode vir de qualquer domínio
-                      <img
-                        src={produto.imagem_url}
-                        alt={produto.nome}
-                        loading={index < 2 ? 'eager' : 'lazy'}
-                        className="w-full h-full object-contain p-6 relative z-0 group-hover:scale-110 transition-transform duration-700 drop-shadow-[0_20px_20px_rgba(0,0,0,0.8)]"
-                      />
-                    ) : (
-                      <div aria-hidden="true" className="text-zinc-700 font-black text-2xl tracking-widest uppercase opacity-30">LOVEPOD</div>
-                    )}
-
-                    <div className="absolute bottom-5 left-5 right-5 z-20 flex justify-between items-end gap-3">
-                      <div className="min-w-0">
-                        <h2 id={`produto-${produto.id}`} className="text-2xl sm:text-3xl font-black italic tracking-tighter uppercase text-white drop-shadow-md leading-none break-words">{produto.nome}</h2>
-                        <p className="text-zinc-300 text-xs mt-2 font-medium bg-black/50 backdrop-blur-md inline-block px-3 py-1 rounded-full border border-white/10">{produto.descricao || 'Premium Edition'}</p>
-                      </div>
-                      <div className="shrink-0 text-right bg-black/60 backdrop-blur-md px-4 py-2 rounded-2xl border border-pink-500/30">
-                        <span className="block text-[10px] text-pink-400 font-bold uppercase tracking-widest mb-0.5">Valor</span>
-                        <span className="text-xl sm:text-2xl font-black text-white">{formatBRL(produto.preco)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Sabores e botão */}
-                  <div className="px-4 sm:px-6 pb-6 flex-1 flex flex-col justify-between">
-                    <div className="mb-8">
-                      <p id={`sabores-${produto.id}`} className="text-[11px] font-bold text-zinc-400 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
-                        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-zinc-500" /> Escolha seu sabor
-                      </p>
-                      <div role="group" aria-labelledby={`sabores-${produto.id}`} className="flex flex-wrap gap-2.5">
-                        {produto.sabores.map((sabor) => {
-                          const isSelected = saborSelecionado?.id === sabor.id;
-                          const acabando = sabor.quantidade <= 2;
-
-                          return (
-                            <button
-                              key={sabor.id}
-                              type="button"
-                              aria-pressed={isSelected}
-                              onClick={() => setSelecionados((prev) => ({ ...prev, [produto.id]: sabor }))}
-                              className={`relative min-h-11 px-4 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 active:scale-95 flex items-center gap-2 overflow-hidden border
-                                ${isSelected
-                                  ? 'bg-pink-600 text-white shadow-[0_0_20px_rgba(236,72,153,0.4)] border-pink-500'
-                                  : 'bg-[#121212] text-zinc-300 border-white/10 hover:border-white/25 hover:text-white hover:bg-zinc-800'
-                                }
-                              `}
-                            >
-                              {isSelected && <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 animate-shine" />}
-                              <span className="relative z-10">{sabor.nome}</span>
-
-                              {acabando && (
-                                <span className={`relative z-10 text-[10px] px-1.5 py-0.5 rounded-md ${isSelected ? 'bg-white/20 text-white' : 'bg-orange-500/20 text-orange-400'}`}>
-                                  Últimos
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {linkWhats ? (
-                      <a
-                        href={linkWhats}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full flex items-center justify-center gap-3 min-h-14 px-4 py-2 rounded-2xl font-black uppercase tracking-widest text-center bg-white text-black hover:scale-[1.02] active:scale-95 shadow-[0_0_30px_rgba(255,255,255,0.2)] transition-transform duration-300"
-                      >
-                        <svg aria-hidden="true" className="w-5 h-5 shrink-0 text-green-600" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51a12.8 12.8 0 0 0-.571-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.82 9.82 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>
-                        Pedir {saborSelecionado.nome}
+          <>
+            {/* Atalhos para os modelos */}
+            {produtos.length > 1 && (
+              <nav aria-label="Modelos" className="-mx-4 mt-6 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+                <ul className="flex w-max gap-2">
+                  {produtos.map((p) => (
+                    <li key={p.id}>
+                      <a href={`#produto-${p.id}`} className="block whitespace-nowrap rounded-full border-2 border-zinc-200 bg-white px-4 py-2 text-sm font-bold hover:border-grape hover:text-grape transition-colors">
+                        {p.nome}
                       </a>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled
-                        className="w-full min-h-14 rounded-2xl font-black uppercase tracking-widest bg-zinc-900 text-zinc-500 cursor-not-allowed border border-white/5"
-                      >
-                        Selecione um sabor
-                      </button>
-                    )}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+
+            <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {produtos.map((produto, index) => (
+                <ProdutoCard
+                  key={produto.id}
+                  produto={produto}
+                  index={index}
+                  naSacola={naSacola}
+                  onAdicionar={(sabor) => adicionar(produto, sabor)}
+                />
+              ))}
+            </div>
+          </>
         )}
+
+        <footer className="mt-12 flex flex-col items-center gap-2 text-center text-zinc-500">
+          <SeloMaiorIdade />
+          <p className="text-xs">Estoque e preços válidos para {cidade.nome}.</p>
+        </footer>
       </div>
+
+      <Sacola
+        cidade={cidade.nome}
+        numeroWhatsApp={NUMERO_WHATSAPP}
+        itens={sacola}
+        aberta={sacolaAberta}
+        onAbrir={() => setSacolaAberta(true)}
+        onFechar={fecharSacola}
+        onAlterarQuantidade={alterarQuantidade}
+      />
     </main>
   );
 }
