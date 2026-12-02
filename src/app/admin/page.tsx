@@ -4,13 +4,14 @@ import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { formatBRL, formatPrecoInput, parsePreco, escapeLike } from '@/lib/format';
 import Link from 'next/link';
-
-const SENHA_ADMIN = "lovepod2026"; 
+import { entrar, perfilAtual, sair } from '@/lib/auth';
 
 export default function AdminDashboard() {
   const [isAutenticado, setIsAutenticado] = useState(false);
+  const [emailDigitado, setEmailDigitado] = useState("");
   const [senhaDigitada, setSenhaDigitada] = useState("");
-  const [erroSenha, setErroSenha] = useState(false);
+  const [erroSenha, setErroSenha] = useState("");
+  const [entrando, setEntrando] = useState(false);
   const [verificandoSessao, setVerificandoSessao] = useState(true);
   const [loading, setLoading] = useState(true);
   const [erroCarga, setErroCarga] = useState("");
@@ -93,31 +94,48 @@ export default function AdminDashboard() {
   const [isImporting, setIsImporting] = useState(false);
   const [importLogs, setImportLogs] = useState<string[]>([]);
 
+  // Sessão do Supabase Auth: entra direto se já houver um admin logado
   useEffect(() => {
-    const auth = sessionStorage.getItem('lovepod_admin_auth');
-    if (auth === 'true') {
-      setIsAutenticado(true);
-      carregarDados();
-    }
-    setVerificandoSessao(false);
+    perfilAtual()
+      .then((perfil) => {
+        if (perfil?.papel === 'admin') {
+          setIsAutenticado(true);
+          carregarDados();
+        }
+      })
+      .catch(() => {})
+      .finally(() => setVerificandoSessao(false));
+
+    // Saiu em outra aba ou a sessão expirou: volta para a tela de login
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((evento) => {
+      if (evento === 'SIGNED_OUT') setIsAutenticado(false);
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (senhaDigitada === SENHA_ADMIN) {
-      setIsAutenticado(true);
-      setErroSenha(false);
-      sessionStorage.setItem('lovepod_admin_auth', 'true');
-      carregarDados();
-    } else {
-      setErroSenha(true);
-      setSenhaDigitada("");
+    if (entrando) return;
+    if (!emailDigitado.trim() || !senhaDigitada) {
+      setErroSenha("Preencha email e senha.");
+      return;
     }
+    setEntrando(true);
+    const resultado = await entrar(emailDigitado, senhaDigitada, ['admin']);
+    setEntrando(false);
+    setSenhaDigitada("");
+    if ('erro' in resultado) {
+      setErroSenha(resultado.erro);
+      return;
+    }
+    setErroSenha("");
+    setIsAutenticado(true);
+    carregarDados();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await sair();
     setIsAutenticado(false);
-    sessionStorage.removeItem('lovepod_admin_auth');
   };
 
   const carregarDados = async () => {
@@ -553,8 +571,10 @@ export default function AdminDashboard() {
             <p className="text-zinc-500 text-[10px] uppercase tracking-[0.4em] mt-3 font-bold">Workspace Restrito</p>
           </div>
           <form onSubmit={handleLogin} className="space-y-5">
-            <div><input type="password" placeholder="Digite a chave de acesso" value={senhaDigitada} onChange={(e) => setSenhaDigitada(e.target.value)} className={`w-full bg-black/50 border ${erroSenha ? 'border-red-500 focus:border-red-500' : 'border-white/10 focus:border-pink-500'} rounded-2xl h-14 px-6 text-center text-white placeholder:text-zinc-600 focus:outline-none transition-all shadow-inner`} /></div>
-            <button type="submit" className="w-full bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-500 hover:to-rose-400 text-white font-black uppercase tracking-widest h-14 rounded-2xl transition-all active:scale-95 shadow-[0_0_30px_rgba(236,72,153,0.3)]">Autorizar Acesso</button>
+            <div><input type="email" aria-label="Email" autoComplete="username" placeholder="Email" value={emailDigitado} onChange={(e) => setEmailDigitado(e.target.value)} className="w-full bg-black/50 border border-white/10 focus:border-pink-500 rounded-2xl h-14 px-6 text-center text-white placeholder:text-zinc-600 focus:outline-none transition-all shadow-inner" /></div>
+            <div><input type="password" aria-label="Senha" autoComplete="current-password" placeholder="Senha" value={senhaDigitada} onChange={(e) => setSenhaDigitada(e.target.value)} className={`w-full bg-black/50 border ${erroSenha ? 'border-red-500 focus:border-red-500' : 'border-white/10 focus:border-pink-500'} rounded-2xl h-14 px-6 text-center text-white placeholder:text-zinc-600 focus:outline-none transition-all shadow-inner`} /></div>
+            {erroSenha && <p role="alert" className="text-red-400 text-sm font-bold text-center">{erroSenha}</p>}
+            <button type="submit" disabled={entrando} className="w-full bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-500 hover:to-rose-400 disabled:opacity-60 text-white font-black uppercase tracking-widest h-14 rounded-2xl transition-all active:scale-95 shadow-[0_0_30px_rgba(236,72,153,0.3)]">{entrando ? 'Entrando...' : 'Autorizar Acesso'}</button>
             <div className="text-center pt-4"><Link href="/" className="text-zinc-500 hover:text-pink-400 text-xs font-semibold transition-colors flex items-center justify-center gap-2"><span>←</span> Retornar à Loja</Link></div>
           </form>
         </div>

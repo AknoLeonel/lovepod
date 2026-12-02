@@ -1,6 +1,8 @@
 -- =====================================================================
 -- LOVEPOD - estrutura do banco (Supabase / Postgres)
 -- Cole tudo no SQL Editor de um projeto NOVO e clique em "Run".
+-- DEPOIS rode supabase/migrations/003_auth_e_permissoes.sql: é ela que
+-- fecha as permissões abertas abaixo (veja o README).
 -- Reconstruído a partir do código do site (tabelas, colunas e relações
 -- que as páginas usam).
 -- =====================================================================
@@ -72,10 +74,9 @@ create table public.vendas (
 create index vendas_created_at_idx on public.vendas (created_at desc);
 
 -- ---------- Permissões ----------
--- ATENÇÃO: o site atual faz tudo (inclusive admin) com a chave pública,
--- então estas regras liberam leitura e escrita para qualquer um, igual
--- ao banco antigo. Isso precisa ser trocado por Supabase Auth + regras
--- de verdade; por enquanto é o que mantém o site funcionando.
+-- ATENÇÃO: estas regras liberam leitura e escrita para qualquer um (era
+-- assim no banco antigo). A migração 003 troca tudo por Supabase Auth +
+-- regras por papel; não deixe o banco sem ela.
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to anon, authenticated;
 grant usage, select on all sequences in schema public to anon, authenticated;

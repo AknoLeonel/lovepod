@@ -4,27 +4,22 @@ import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { sair } from '@/lib/auth';
+import { useSessaoVendedor } from '@/lib/useSessaoVendedor';
 
 export default function VendedorCidades() {
   const [cidades, setCidades] = useState<any[]>([]);
-  const [vendedorNome, setVendedorNome] = useState("");
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(false);
   const router = useRouter();
 
+  // 1. Só entra quem estiver logado como vendedor (senão volta para o login)
+  const perfil = useSessaoVendedor();
+  const vendedorNome = perfil?.nome ?? "";
+
+  // 2. Puxa as cidades do banco
   useEffect(() => {
-    // 1. Verifica se o vendedor está realmente logado
-    const auth = sessionStorage.getItem('lovepod_vendedor_auth');
-    const nome = sessionStorage.getItem('lovepod_vendedor_nome');
-
-    if (auth !== 'true' || !nome) {
-      router.push('/vendedor'); // Expulsa pra tela de login se tentar entrar direto
-      return;
-    }
-
-    setVendedorNome(nome);
-
-    // 2. Puxa as cidades do banco
+    if (!perfil) return;
     async function carregarCidades() {
       const { data, error } = await supabase.from("cidades").select("*").eq("ativa", true).order("nome");
       setErro(!!error);
@@ -33,11 +28,10 @@ export default function VendedorCidades() {
     }
 
     carregarCidades();
-  }, [router]);
+  }, [perfil]);
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('lovepod_vendedor_auth');
-    sessionStorage.removeItem('lovepod_vendedor_nome');
+  const handleLogout = async () => {
+    await sair();
     router.push('/vendedor');
   };
 

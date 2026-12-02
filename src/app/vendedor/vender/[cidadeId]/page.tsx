@@ -3,9 +3,9 @@
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import { useCallback, useEffect, useState, use } from 'react';
-import { useRouter } from 'next/navigation';
 import { carregarCatalogoDaCidade, type ProdutoCatalogo, type SaborEmEstoque } from '@/lib/catalogo';
 import { formatBRL } from '@/lib/format';
+import { useSessaoVendedor } from '@/lib/useSessaoVendedor';
 
 type CartItem = {
   estoqueId: number;
@@ -19,13 +19,15 @@ const PAGAMENTO_DIVIDIDO_INICIAL = { metodo1: "Pix", valor1: "", metodo2: "Dinhe
 
 export default function VendedorPDV({ params }: { params: Promise<{ cidadeId: string }> }) {
   const { cidadeId } = use(params);
-  const router = useRouter();
 
   const [cidade, setCidade] = useState<{ nome: string } | null>(null);
   const [produtos, setProdutos] = useState<ProdutoCatalogo[]>([]);
   const [loading, setLoading] = useState(true);
   const [erroCarga, setErroCarga] = useState(false);
-  const [vendedorNome, setVendedorNome] = useState("");
+
+  // Só entra quem estiver logado como vendedor (senão volta para o login)
+  const perfil = useSessaoVendedor();
+  const vendedorNome = perfil?.nome ?? "";
 
   const [carrinho, setCarrinho] = useState<CartItem[]>([]);
   const [aviso, setAviso] = useState("");
@@ -54,16 +56,8 @@ export default function VendedorPDV({ params }: { params: Promise<{ cidadeId: st
   }, [cidadeId]);
 
   useEffect(() => {
-    const auth = sessionStorage.getItem('lovepod_vendedor_auth');
-    const nome = sessionStorage.getItem('lovepod_vendedor_nome');
-
-    if (auth !== 'true' || !nome) {
-      router.push('/vendedor');
-      return;
-    }
-    setVendedorNome(nome);
-    carregarCatalogo();
-  }, [carregarCatalogo, router]);
+    if (perfil) carregarCatalogo();
+  }, [carregarCatalogo, perfil]);
 
   // Avisos somem sozinhos
   useEffect(() => {
@@ -133,57 +127,8 @@ export default function VendedorPDV({ params }: { params: Promise<{ cidadeId: st
 
     setProcessando(true);
 
-    // Baixas já gravadas nesta tentativa, para desfazer se algo falhar no meio
-    const baixas: { estoqueId: number; quantidade: number }[] = [];
-    const desfazerBaixas = async () => {
-      for (const baixa of baixas) {
-        const { data } = await supabase.from('estoque').select('quantidade').eq('id', baixa.estoqueId).maybeSingle();
-        if (data) {
-          await supabase.from('estoque').update({ quantidade: data.quantidade + baixa.quantidade }).eq('id', baixa.estoqueId).eq('quantidade', data.quantidade);
-        }
-      }
-    };
-
     try {
-      // 1. Confere se a cidade ainda está ativa e lê o estoque atual de todos os itens
-      const ids = carrinho.map(c => c.estoqueId);
-      const [{ data: cidadeAtiva, error: errCidade }, { data: checkEstoque, error: errCheck }] = await Promise.all([
-        supabase.from('cidades').select('id').eq('id', cidadeId).eq('ativa', true).maybeSingle(),
-        supabase.from('estoque').select('id, quantidade').in('id', ids),
-      ]);
-      if (errCidade) throw errCidade;
-      if (errCheck) throw errCheck;
-      if (!cidadeAtiva) {
-        setErroVenda("Esta cidade foi desativada pelo administrador. Nenhuma venda foi registrada.");
-        return;
-      }
-
-      // 2. Dá baixa item a item. O filtro pela quantidade lida garante que, se outro
-      //    vendedor mexeu no mesmo estoque nesse meio tempo, nada é gravado.
-      for (const item of carrinho) {
-        const estqDb = checkEstoque?.find(e => e.id === item.estoqueId);
-        const disponivel = estqDb?.quantidade ?? 0;
-
-        const { data: atualizado, error: errBaixa } = disponivel >= item.quantidade
-          ? await supabase.from('estoque')
-              .update({ quantidade: disponivel - item.quantidade })
-              .eq('id', item.estoqueId)
-              .eq('quantidade', disponivel)
-              .select('id')
-          : { data: [], error: null };
-        if (errBaixa) throw errBaixa;
-
-        if (!atualizado || atualizado.length === 0) {
-          await desfazerBaixas();
-          setErroVenda(`Venda bloqueada: o estoque de ${item.sabor.nome} acabou de mudar. Confira o carrinho e tente de novo.`);
-          setCarrinho([]);
-          await carregarCatalogo();
-          return;
-        }
-        baixas.push({ estoqueId: item.estoqueId, quantidade: item.quantidade });
-      }
-
-      // 3. Monta a descrição do pagamento
+      // 1. Monta a descrição do pagamento
       let stringPagamento = tipoPagamento;
       if (tipoPagamento === 'Dividido') {
         const val2 = totalComDesconto - valor1Dividido;
@@ -193,26 +138,27 @@ export default function VendedorPDV({ params }: { params: Promise<{ cidadeId: st
         stringPagamento += ` | Desc: ${formatBRL(valorDesconto)}`;
       }
 
-      // 4. Registra as vendas, rateando o desconto proporcionalmente entre os itens
-      const insertsVendas = carrinho.map(item => {
-        const bruto = item.produto.preco * item.quantidade;
-        const descontoDoItem = subtotal > 0 ? valorDesconto * (bruto / subtotal) : 0;
-
-        return {
-          cidade_id: parseInt(cidadeId),
-          produto_id: item.produto.id,
-          sabor_id: item.sabor.id,
-          vendedor_nome: vendedorNome,
-          quantidade: item.quantidade,
-          valor_total: (bruto - descontoDoItem) / item.quantidade, // valor unitário realmente cobrado
-          metodo_pagamento: stringPagamento
-        };
+      // 2. O banco confere a cidade e o estoque, dá baixa e registra a venda numa
+      //    única transação (registrar_venda, migração 003): ou grava tudo, ou nada.
+      //    O preço e o rateio do desconto também são calculados lá.
+      const { error: errVenda } = await supabase.rpc('registrar_venda', {
+        p_cidade_id: parseInt(cidadeId),
+        p_itens: carrinho.map(item => ({ estoque_id: item.estoqueId, quantidade: item.quantidade })),
+        p_desconto: valorDesconto,
+        p_metodo_pagamento: stringPagamento,
       });
 
-      const { error: errVenda } = await supabase.from('vendas').insert(insertsVendas);
-      if (errVenda) throw errVenda;
+      if (errVenda) {
+        if (errVenda.hint === 'estoque_insuficiente') {
+          setErroVenda(`Venda bloqueada: ${errVenda.message}. O estoque acabou de mudar; confira o carrinho e tente de novo.`);
+          setCarrinho([]);
+          await carregarCatalogo();
+          return;
+        }
+        throw errVenda;
+      }
 
-      // 5. Sucesso
+      // 3. Sucesso
       setVendaSucesso(true);
       setCarrinho([]);
       setDesconto("");
@@ -224,7 +170,6 @@ export default function VendedorPDV({ params }: { params: Promise<{ cidadeId: st
         setIsModalOpen(false);
       }, 2500);
     } catch (error) {
-      await desfazerBaixas();
       setErroVenda("Erro ao registrar a venda: " + (error instanceof Error ? error.message : (error as { message?: string })?.message ?? 'falha desconhecida'));
       await carregarCatalogo();
     } finally {
