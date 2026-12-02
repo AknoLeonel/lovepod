@@ -93,3 +93,21 @@ E uma leitura de vendas também deve ser recusada:
 curl -i "https://SEU-PROJETO.supabase.co/rest/v1/vendas" \
   -H "apikey: SUA_CHAVE_ANON" -H "Authorization: Bearer SUA_CHAVE_ANON"
 ```
+
+## Operações de estoque atômicas (migração 004)
+
+Acrescenta funções no banco para que estoque e caixa nunca fiquem errados quando
+o painel e o PDV mexem ao mesmo tempo:
+
+| Função | Usada em | O que garante |
+| --- | --- | --- |
+| `ajustar_estoque` | Estoque (botões −/+, entrada, corrigir contagem) | Soma/subtrai dentro do banco: uma venda no meio não é "apagada" |
+| `excluir_venda` | Vendas (excluir item ou pedido) | Apaga a venda e devolve ao estoque numa operação só |
+| `excluir_sabor` | Estoque e Produtos | Recusa sabor já vendido **antes** de mexer no estoque |
+| `importar_lote` | Importar lista | Lote inteiro ou nada: repetir depois de um erro não duplica; pod novo exige preço |
+
+Também libera o vendedor a ler **as próprias** vendas (resumo "Hoje" no PDV).
+
+**Como aplicar:** rode `supabase/migrations/004_operacoes_atomicas.sql` no SQL Editor
+**antes** de publicar o código novo. Ela só acrescenta coisas, então o site atual
+continua funcionando normalmente depois de rodar.
