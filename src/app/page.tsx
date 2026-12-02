@@ -1,7 +1,8 @@
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Metadata } from 'next';
+import { Metadata, Viewport } from 'next';
+import { Blob, SeloMaiorIdade } from '@/components/vitrine/ui';
 
 // 🚀 OTIMIZAÇÃO DE SEO 100% COMPLETA
 export const metadata: Metadata = {
@@ -27,8 +28,18 @@ export const metadata: Metadata = {
   }
 };
 
+export const viewport: Viewport = {
+  themeColor: '#6d28d9',
+};
+
 // Cache agressivo (60 segundos)
-export const revalidate = 60; 
+export const revalidate = 60;
+
+const DESTAQUES = [
+  { titulo: 'Entrega expressa', texto: 'Na sua porta rapidinho' },
+  { titulo: 'Estoque real', texto: 'Só aparece o que tem' },
+  { titulo: 'Pedido no Zap', texto: 'Sem cadastro, sem enrolação' },
+];
 
 export default async function Home() {
   const { data: cidades, error } = await supabase
@@ -38,92 +49,97 @@ export default async function Home() {
     .order('nome');
 
   return (
-    <main className="min-h-screen relative overflow-hidden bg-[#030303] text-zinc-100 flex flex-col items-center justify-center p-6 sm:p-12 selection:bg-pink-500 selection:text-white">
-      
-      {/* 🌌 EFEITOS DE FUNDO PREMIUM (Luzes + Grid) */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff05_1px,transparent_1px),linear-gradient(to_bottom,#ffffff05_1px,transparent_1px)] bg-[size:32px_32px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] pointer-events-none" />
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[80vw] sm:w-[600px] h-[300px] sm:h-[400px] bg-pink-600/15 blur-[100px] sm:blur-[140px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] bg-rose-600/10 blur-[120px] rounded-full pointer-events-none" />
+    <main className="relative min-h-dvh overflow-hidden bg-grape text-white font-vitrine selection:bg-tangerine selection:text-white">
+      {/* Fundo: roxo com manchas laranja/vermelho, como nas artes da marca */}
+      <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,#8b5cf6_0%,transparent_45%),radial-gradient(circle_at_90%_90%,#4c1d95_0%,transparent_50%)]" />
+      <Blob cor="#ff7a1a" className="w-[260px] -top-36 -right-36 sm:w-[420px] sm:-top-40 sm:-right-32 opacity-90 rotate-12" />
+      <Blob cor="#e3262f" className="w-[300px] -bottom-24 -left-24 opacity-80 -rotate-45" />
+      <Blob cor="#a78bfa" className="w-[180px] top-1/3 -left-20 opacity-40" />
 
-      {/* 📦 CONTAINER PRINCIPAL */}
-      <div className="w-full max-w-md relative z-10 flex flex-col items-center text-center space-y-12 animate-in fade-in slide-in-from-bottom-8 duration-1000">
-        
-        <header className="space-y-6 w-full flex flex-col items-center">
-          {/* Tag Animada */}
-          <div className="inline-block border border-pink-500/20 bg-pink-500/5 px-5 py-2 rounded-full mb-2 animate-pulse shadow-[0_0_15px_rgba(236,72,153,0.1)]">
-            <span className="text-[10px] sm:text-xs uppercase tracking-[0.3em] font-black text-pink-400">
-              Entrega Expressa
-            </span>
-          </div>
-          
-          {/* Logo Otimizada com next/image */}
-          <h1 className="sr-only">LOVEPOD</h1> {/* Mantém o H1 escondido para o Google ler */}
-          <div className="relative w-48 sm:w-60 h-20 sm:h-28 mx-auto hover:scale-105 transition-transform duration-500 drop-shadow-[0_0_25px_rgba(236,72,153,0.25)]">
-            <Image 
-              src="/logolove.png" 
-              alt="Logo LOVEPOD" 
-              fill
-              className="object-contain"
-              priority // Força o carregamento imediato (LCP Boost)
-            />
-          </div>
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 py-6 sm:px-8 sm:py-10">
 
-          <p className="text-zinc-400 text-sm sm:text-base font-medium max-w-[280px] mx-auto leading-relaxed">
-            Selecione sua localização para acessar o catálogo <span className="text-zinc-200">exclusivo.</span>
-          </p>
-        </header>
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 sm:gap-8 lg:flex-row lg:gap-16">
 
-        {/* 🏙️ LISTA DE CIDADES (Cartões Interativos) */}
-        <nav aria-label="Cidades atendidas" className="w-full flex flex-col gap-4">
-          {error ? (
-            <div className="p-5 bg-red-500/10 border border-red-500/30 rounded-2xl text-red-400 text-sm backdrop-blur-md animate-in zoom-in-95">
-              <p className="font-bold">Sistema temporariamente indisponível.</p>
-              <p className="text-xs opacity-80 mt-1">Recarregue a página em instantes.</p>
+          {/* Chamada principal */}
+          <header className="flex flex-col items-center text-center lg:flex-1 lg:items-start lg:text-left animate-fade-in-up">
+            <h1 className="sr-only">LOVEPOD</h1>
+            <div className="relative w-24 h-24 sm:w-44 sm:h-44 animate-float drop-shadow-[0_25px_35px_rgba(30,0,60,0.45)]">
+              <Image src="/logolove.png" alt="Logo LOVEPOD" fill sizes="176px" className="object-contain" priority />
             </div>
-          ) : cidades?.length === 0 ? (
-            <div className="p-5 bg-zinc-900/40 border border-zinc-800 rounded-2xl text-zinc-500 text-sm backdrop-blur-md animate-in zoom-in-95">
-              <p>Nenhuma cidade disponível no momento.</p>
-            </div>
-          ) : (
-            cidades?.map((cidade, index) => (
-              <Link 
-                key={cidade.id} 
-                href={`/catalogo/${cidade.id}`}
-                className="group relative w-full flex items-center justify-between px-6 py-5 sm:py-6 bg-zinc-900/40 backdrop-blur-xl border border-white/5 hover:border-pink-500/40 rounded-[2rem] transition-all duration-500 hover:shadow-[0_0_40px_rgba(236,72,153,0.15)] overflow-hidden active:scale-[0.97] animate-fade-in-up"
-                style={{ animationDelay: `${index * 150}ms` }}
-              >
-                {/* Efeito de hover interno brilhante */}
-                <div className="absolute inset-0 bg-gradient-to-r from-pink-500/0 via-pink-500/10 to-pink-500/0 opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none" />
-                <div className="absolute -inset-[100%] bg-gradient-to-r from-transparent via-white/5 to-transparent group-hover:animate-shine pointer-events-none" />
-                
-                <span className="relative text-lg sm:text-xl font-bold text-zinc-300 group-hover:text-white transition-colors tracking-wide z-10">
-                  {cidade.nome}
-                </span>
-                
-                {/* Botão circular de seta */}
-                <div className="relative z-10 flex items-center justify-center w-12 h-12 rounded-full bg-black/40 border border-white/5 group-hover:bg-pink-600 group-hover:border-pink-500 group-hover:shadow-[0_0_20px_rgba(236,72,153,0.5)] text-zinc-500 group-hover:text-white transition-all duration-300">
-                  <svg 
-                    className="w-5 h-5 transform group-hover:translate-x-1 transition-transform duration-300" 
-                    fill="none" 
-                    stroke="currentColor" 
-                    viewBox="0 0 24 24"
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" />
-                  </svg>
-                </div>
-              </Link>
-            ))
-          )}
-        </nav>
 
-        {/* 🔞 FOOTER MINIMALISTA */}
-        <footer className="pt-8 w-full flex flex-col items-center gap-4">
-          <div className="h-px bg-gradient-to-r from-transparent via-zinc-700 to-transparent w-full max-w-[200px]" />
-          <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-400 font-bold flex items-center gap-2 bg-black/50 px-4 py-2 rounded-full border border-white/5">
-            <span className="text-xs">🔞</span> Proibido para menores de 18 anos
-          </p>
+            <p className="mt-3 sm:mt-4 font-display uppercase leading-[0.92] text-[2.75rem] sm:text-7xl">
+              Sua vibe,
+              <span className="block text-tangerine">seu pod.</span>
+            </p>
+            <p className="mt-3 sm:mt-4 max-w-sm text-sm sm:text-lg text-white/80 leading-relaxed">
+              Pods descartáveis com entrega expressa. Escolha sua cidade e veja o que tem no estoque agora.
+            </p>
+
+            <ul className="mt-8 hidden lg:grid grid-cols-3 gap-3 w-full max-w-lg">
+              {DESTAQUES.map((d) => (
+                <li key={d.titulo} className="rounded-2xl bg-white/10 border border-white/15 px-4 py-3 backdrop-blur-sm">
+                  <p className="text-sm font-extrabold">{d.titulo}</p>
+                  <p className="text-xs text-white/70 mt-0.5">{d.texto}</p>
+                </li>
+              ))}
+            </ul>
+          </header>
+
+          {/* Escolha da cidade */}
+          <section aria-labelledby="titulo-cidades" className="w-full max-w-md lg:flex-1 animate-fade-in-up [animation-delay:150ms]">
+            <div className="rounded-[2rem] bg-white text-ink p-5 sm:p-7 shadow-[0_30px_80px_-20px_rgba(30,0,60,0.6)]">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="titulo-cidades" className="font-display uppercase text-[1.7rem] sm:text-3xl leading-none">Onde você está?</h2>
+                <span className="shrink-0 rounded-full bg-tangerine px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-white">Entrega rápida</span>
+              </div>
+              <p className="mt-2 text-sm text-zinc-500">Os preços e sabores mudam de cidade para cidade.</p>
+
+              <nav aria-label="Cidades atendidas" className="mt-5 flex flex-col gap-3">
+                {error ? (
+                  <div className="rounded-2xl bg-red-50 border border-red-200 p-4 text-sm text-red-700">
+                    <p className="font-bold">Sistema temporariamente indisponível.</p>
+                    <p className="opacity-80 mt-1">Recarregue a página em instantes.</p>
+                  </div>
+                ) : !cidades || cidades.length === 0 ? (
+                  <div className="rounded-2xl bg-zinc-100 p-4 text-sm text-zinc-600">
+                    Nenhuma cidade disponível no momento.
+                  </div>
+                ) : (
+                  cidades.map((cidade, index) => (
+                    <Link
+                      key={cidade.id}
+                      href={`/catalogo/${cidade.id}`}
+                      className="group flex items-center justify-between gap-4 rounded-2xl bg-grape-soft px-4 py-3.5 transition-all duration-300 hover:bg-grape hover:text-white hover:-translate-y-0.5 hover:shadow-[0_12px_30px_-10px_rgba(109,40,217,0.7)] active:scale-[0.98] animate-fade-in-up"
+                      style={{ animationDelay: `${250 + index * 80}ms` }}
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span aria-hidden="true" className="grid place-items-center w-10 h-10 shrink-0 rounded-xl bg-white text-grape shadow-sm">
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+                        </span>
+                        <span className="truncate text-lg font-extrabold">{cidade.nome}</span>
+                      </span>
+                      <span aria-hidden="true" className="grid place-items-center w-10 h-10 shrink-0 rounded-full bg-tangerine text-white transition-transform duration-300 group-hover:translate-x-1">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
+                      </span>
+                    </Link>
+                  ))
+                )}
+              </nav>
+            </div>
+
+            <ul className="mt-3 grid grid-cols-3 gap-2 lg:hidden">
+              {DESTAQUES.map((d) => (
+                <li key={d.titulo} className="rounded-2xl bg-white/10 border border-white/15 px-2 py-2.5 text-center backdrop-blur-sm">
+                  <p className="text-xs font-extrabold leading-tight">{d.titulo}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+
+        <footer className="mt-8 flex justify-center text-white/75">
+          <SeloMaiorIdade />
         </footer>
-        
       </div>
     </main>
   );

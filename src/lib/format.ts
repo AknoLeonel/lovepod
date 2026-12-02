@@ -5,6 +5,13 @@ export function formatBRL(valor: number | null | undefined): string {
   return brl.format(Number.isFinite(valor) ? (valor as number) : 0);
 }
 
+/** Separa o preço para exibição grande: 1250.5 → { inteiro: "1.250", centavos: "50" }. */
+export function precoPartes(valor: number | null | undefined): { inteiro: string; centavos: string } {
+  const n = Number.isFinite(valor) ? Math.max(0, valor as number) : 0;
+  const [inteiro, centavos] = n.toFixed(2).split('.');
+  return { inteiro: Number(inteiro).toLocaleString('pt-BR'), centavos };
+}
+
 /** Lê "85,00", "R$ 1.250,50" ou "85.5" e devolve o número, ou null se não for um preço válido. */
 export function parsePreco(texto: string | number): number | null {
   if (typeof texto === 'number') return Number.isFinite(texto) && texto >= 0 ? texto : null;
