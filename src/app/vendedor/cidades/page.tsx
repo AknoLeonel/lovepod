@@ -1,97 +1,99 @@
 "use client";
 
-import { supabase } from '@/lib/supabase';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
 import { sair } from '@/lib/auth';
 import { useSessaoVendedor } from '@/lib/useSessaoVendedor';
+import { Botao, Carregando, Icone, Vazio } from '@/components/painel/ui';
+import { CHAVE_ULTIMA_CIDADE } from '@/lib/pdv';
+
+type Cidade = { id: number; nome: string };
 
 export default function VendedorCidades() {
-  const [cidades, setCidades] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [erro, setErro] = useState(false);
   const router = useRouter();
-
-  // 1. Só entra quem estiver logado como vendedor (senão volta para o login)
   const perfil = useSessaoVendedor();
-  const vendedorNome = perfil?.nome ?? "";
+  const [cidades, setCidades] = useState<Cidade[] | null>(null);
+  const [erro, setErro] = useState(false);
+  const [ultima, setUltima] = useState<string | null>(null);
 
-  // 2. Puxa as cidades do banco
+  useEffect(() => {
+    try { setUltima(localStorage.getItem(CHAVE_ULTIMA_CIDADE)); } catch {}
+  }, []);
+
   useEffect(() => {
     if (!perfil) return;
-    async function carregarCidades() {
-      const { data, error } = await supabase.from("cidades").select("*").eq("ativa", true).order("nome");
+    supabase.from('cidades').select('id, nome').eq('ativa', true).order('nome').then(({ data, error }) => {
       setErro(!!error);
-      if (data) setCidades(data);
-      setLoading(false);
-    }
-
-    carregarCidades();
+      setCidades(data ?? []);
+    });
   }, [perfil]);
 
-  const handleLogout = async () => {
+  async function handleSair() {
     await sair();
     router.push('/vendedor');
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-pink-500/20 border-t-pink-500 rounded-full animate-spin" />
-      </div>
-    );
   }
 
+  const recente = cidades?.find((c) => String(c.id) === ultima);
+
   return (
-    <main className="min-h-screen bg-surface text-zinc-100 p-6 sm:p-12 selection:bg-pink-500 relative overflow-hidden">
-      
-      {/* Luz de fundo */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-pink-600/10 blur-[120px] rounded-full pointer-events-none" />
-
-      <div className="max-w-md mx-auto relative z-10 flex flex-col items-center space-y-10 mt-8">
-        
-        {/* Header do Vendedor */}
-        <header className="w-full flex justify-between items-center bg-zinc-900/60 p-5 rounded-[2rem] border border-white/5 shadow-lg backdrop-blur-md">
-          <div>
-            <p className="text-[10px] uppercase tracking-widest text-zinc-500 font-bold">Vendedor Ativo</p>
-            <p className="text-lg font-black text-white">{vendedorNome}</p>
+    <main className="min-h-dvh bg-cream font-vitrine text-ink">
+      <header className="sticky top-0 z-30 border-b border-black/5 bg-white/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-lg items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative w-10 h-10 shrink-0"><Image src="/logolove.png" alt="" fill sizes="40px" className="object-contain" /></div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-zinc-500">Olá,</p>
+              <p className="truncate font-extrabold leading-tight">{perfil?.nome ?? '...'}</p>
+            </div>
           </div>
-          <button 
-            onClick={handleLogout} 
-            className="text-xs font-bold text-red-400 hover:text-white hover:bg-red-500 bg-red-500/10 px-5 py-2.5 rounded-xl transition-all active:scale-95"
-          >
-            Sair
-          </button>
-        </header>
-
-        {/* Título */}
-        <div className="text-center space-y-2 animate-in fade-in slide-in-from-bottom-4 duration-500">
-          <h1 className="text-3xl font-black uppercase tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-rose-400">
-            Praça de Atuação
-          </h1>
-          <p className="text-zinc-400 text-sm">Onde você está realizando vendas hoje?</p>
+          <Botao variante="fantasma" tamanho="sm" onClick={handleSair}><Icone nome="sair" className="w-4 h-4" /> Sair</Botao>
         </div>
+      </header>
 
-        {/* Lista de Cidades */}
-        <nav className="w-full flex flex-col gap-4">
-          {erro && <p role="alert" className="p-5 bg-red-500/10 border border-red-500/30 rounded-2xl text-red-300 text-sm text-center">Não foi possível carregar as cidades. Recarregue a página.</p>}
-          {!erro && cidades.length === 0 && <p className="p-5 bg-zinc-900/40 border border-zinc-800 rounded-2xl text-zinc-400 text-sm text-center">Nenhuma cidade cadastrada.</p>}
-          {cidades.map((cidade, index) => (
-            <Link 
-              key={cidade.id} 
-              href={`/vendedor/vender/${cidade.id}`}
-              className="w-full flex items-center justify-between px-6 py-6 bg-zinc-900/40 border border-white/5 hover:border-pink-500/50 rounded-[2rem] transition-all duration-300 active:scale-95 group animate-fade-in-up"
-              style={{ animationDelay: `${index * 100}ms` }}
-            >
-              <span className="text-xl font-bold text-zinc-300 group-hover:text-white transition-colors tracking-wide">{cidade.nome}</span>
-              <div className="w-10 h-10 rounded-full bg-black/50 border border-white/5 flex items-center justify-center group-hover:bg-pink-600 group-hover:border-pink-500 transition-all">
-                <span className="text-zinc-500 group-hover:text-white font-bold transition-colors">→</span>
-              </div>
-            </Link>
-          ))}
-        </nav>
+      <div className="mx-auto max-w-lg px-4 pb-10 pt-6">
+        <h1 className="font-display text-4xl uppercase leading-none">Onde você está vendendo?</h1>
+        <p className="mt-2 text-sm text-zinc-500">O estoque e os preços mudam de cidade para cidade.</p>
 
+        {!perfil || cidades === null ? (
+          <Carregando />
+        ) : erro ? (
+          <div className="mt-6"><Vazio titulo="Não foi possível carregar as cidades." texto="Confira a internet e recarregue a página." /></div>
+        ) : cidades.length === 0 ? (
+          <div className="mt-6"><Vazio titulo="Nenhuma cidade ativa." texto="Peça para o dono ativar uma cidade no painel." /></div>
+        ) : (
+          <>
+            {recente && (
+              <Link
+                href={`/vendedor/vender/${recente.id}`}
+                className="mt-6 flex items-center justify-between gap-3 rounded-3xl bg-grape p-5 text-white shadow-[0_16px_40px_-16px_rgba(109,40,217,0.9)] active:scale-[0.98] transition-transform"
+              >
+                <span className="min-w-0">
+                  <span className="block text-xs font-bold uppercase tracking-wider text-white/70">Continuar em</span>
+                  <span className="block truncate text-2xl font-extrabold">{recente.nome}</span>
+                </span>
+                <span className="grid w-12 h-12 shrink-0 place-items-center rounded-full bg-tangerine"><Icone nome="seta" /></span>
+              </Link>
+            )}
+            <nav aria-label="Cidades" className="mt-4 grid gap-3">
+              {cidades.filter((c) => c.id !== recente?.id).map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/vendedor/vender/${c.id}`}
+                  className="flex items-center justify-between gap-3 rounded-3xl bg-white px-5 py-4 ring-1 ring-black/5 hover:ring-grape/40 active:scale-[0.98] transition"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="grid w-10 h-10 shrink-0 place-items-center rounded-2xl bg-grape-soft text-grape"><Icone nome="mapa" /></span>
+                    <span className="truncate text-lg font-extrabold">{c.nome}</span>
+                  </span>
+                  <Icone nome="seta" className="w-5 h-5 text-zinc-400" />
+                </Link>
+              ))}
+            </nav>
+          </>
+        )}
       </div>
     </main>
   );
